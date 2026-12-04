@@ -1,0 +1,58 @@
+ACESSO DE CONTINGÊNCIA — como colocar no tablet
+================================================
+
+O app é esta pasta inteira (index.html + css + js + vendor + manifest.json + sw.js + ícones).
+Os dados ficam só no tablet. Na pasta não vai nenhum dado.
+
+------------------------------------------------
+OPÇÃO A (recomendada) — GitHub Pages: instala como app e abre sem internet
+------------------------------------------------
+1. No navegador do PC: crie uma conta/entre em github.com e crie um repositório novo
+   (ex.: acesso-contingencia). Pode ser público: só vai o código, nenhum dado.
+2. No repositório: "Add file" > "Upload files" > arraste TODO o conteúdo desta pasta
+   (index.html, css, js, vendor, manifest.json, sw.js, icone.svg, icone-512.png) > Commit.
+3. Settings > Pages > Source: "Deploy from a branch" > Branch: main / (root) > Save.
+   Em 1-2 minutos aparece o endereço: https://SEU-USUARIO.github.io/acesso-contingencia/
+4. No tablet (com internet, só desta vez): abra esse endereço no Chrome >
+   menu ⋮ > "Instalar app" (ou "Adicionar à tela inicial").
+5. Abra pelo ícone. A partir daí funciona sem internet.
+
+Para atualizar o app depois: suba os arquivos novos no GitHub, troque VERSAO dentro de sw.js
+(ex.: acesso-v2), e abra o app no tablet uma vez com internet.
+
+------------------------------------------------
+OPÇÃO B — teste rápido servindo pelo PC (mesma rede Wi-Fi)
+------------------------------------------------
+PowerShell (terminal), dentro desta pasta:
+    python -m http.server 8000
+    ipconfig            (anote o IPv4, ex.: 192.168.0.25)
+No tablet, Chrome: http://192.168.0.25:8000
+Nesse modo o Chrome trata o endereço como "não seguro": o botão Compartilhar (Bluetooth)
+não aparece e a exportação cai em Downloads. Para liberar tudo no teste:
+    chrome://flags  >  "Insecure origins treated as secure"  >  coloque http://192.168.0.25:8000
+    > Enabled > Relaunch.
+Os dados de teste ficam presos a esse endereço: não passam para a Opção A.
+
+------------------------------------------------
+ANTES DE USAR NO PORTÃO
+------------------------------------------------
+1. LEITOR: ligue no tablet pelo adaptador OTG, abra o app Notas/Keep e passe um cartão.
+   Tem que aparecer o número e pular a linha. Se não aparecer nada, o leitor não é do tipo
+   teclado e não vai funcionar no Android.
+2. NÚMERO DO CARTÃO: compare o número que o leitor digita com o número que está na base
+   exportada do sistema principal. Têm que ser IGUAIS (zeros à esquerda não importam).
+   Se um vier em outro formato (ex.: o impresso no cartão x o lido pelo leitor), o cartão
+   vai dar "não cadastrado". Teste com 3 ou 4 cartões antes de gerar a base inteira.
+3. TECLADO NA TELA: com o leitor ligado, o Android pode esconder o teclado virtual
+   (ele acha que tem um teclado físico). Ative em
+   Configurações > Gerenciamento geral > Teclado físico > "Mostrar teclado virtual".
+4. RELÓGIO do tablet certo (data e hora automáticas). O horário do acesso vem dele.
+5. BACKUP: Menu > Backup depois de cada contingência, e guarde fora do tablet.
+   Limpar os dados do Chrome/app APAGA tudo.
+
+------------------------------------------------
+PLANILHA DA BASE (Menu > Importar base)
+------------------------------------------------
+Colunas na primeira linha: CPF | NOME | EMPRESA | TIPO | CARTAO | PLACA
+TIPO = COLABORADOR, TERCEIRO ou VISITANTE (visitante entra sem cartão).
+O botão "Baixar modelo vazio" gera a planilha pronta.
