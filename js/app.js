@@ -370,9 +370,9 @@
       som('erro');
       return mostrarResultado('erro', '✖', 'CARTÃO NÃO CADASTRADO', `Cartão ${esc(bruto)} — nada foi gravado. Use ACESSO POR CPF.`);
     }
-    if (p.tipo === 'VISITANTE') {
+    if (R.TIPOS_SEM_CARTAO.includes(p.tipo)) {
       som('erro');
-      return mostrarResultado('erro', '✖', 'CARTÃO DE VISITANTE', 'Visitante acessa só por CPF. Nada foi gravado.');
+      return mostrarResultado('erro', '✖', 'CARTÃO ROTATIVO', `${esc(p.tipo)} acessa só por CPF. Nada foi gravado.`);
     }
     await registrarAcesso(p, { viaCartao: true, cartao });
   }
@@ -486,7 +486,7 @@
       const p = valido ? S.pessoas.get(cpf) : null;
       let info = '';
       if (completo && !valido) info = `<div class="cartao-info vermelho"><div class="a">✖ CPF inválido</div><div class="b">Confira os números com o documento.</div></div>`;
-      else if (p) info = `<div class="cartao-info ${p.tipo === 'VISITANTE' ? 'amarelo' : 'verde'}"><div class="a">${esc(p.nome)}</div>
+      else if (p) info = `<div class="cartao-info ${R.TIPOS_SEM_CARTAO.includes(p.tipo) ? 'amarelo' : 'verde'}"><div class="a">${esc(p.nome)}</div>
           <div class="b">${esc(p.tipo || '')}${p.empresa ? ' · ' + esc(p.empresa) : ''}${p.cartao ? ' · tem cartão ' + esc(p.cartao) + ' (vai marcar “acesso sem cartão”)' : ''}</div></div>
           <div class="rod"><button class="bt ${cor} grande" data-conf>CONFIRMAR ${SENT_TXT(S.sentido)}${S.veiculo ? ' 🚗' : ''}</button></div>`;
       else if (valido) info = `<div class="cartao-info amarelo"><div class="a">✔ CPF válido — não está na base</div><div class="b">Faça o cadastro rápido.</div></div>
@@ -512,7 +512,7 @@
   }
 
   function cadastroRapido(cpf, aoSalvar) {
-    const tipos = ['VISITANTE', 'TERCEIRO', 'COLABORADOR'];
+    const tipos = ['VISITANTE', 'PRESTADOR', 'CARRETEIRO', 'TERCEIRO', 'COLABORADOR'];
     abrirModal(`<div class="mt">Novo cadastro</div><div class="texto">CPF <b>${R.formatarCpf(cpf)}</b> · fica salvo no tablet, sem cartão</div><br>
       <div class="campo"><label>TIPO</label><div class="opcoes">${tipos.map((t, i) => `<button data-t="${t}" class="${i === 0 ? 'sel' : ''}">${t}</button>`).join('')}</div></div>
       <div class="campo" id="cn"><label>NOME COMPLETO</label><input id="nome" autocomplete="off" autocapitalize="characters"><div class="msg" id="mn"></div></div>
@@ -816,7 +816,7 @@
     $app.innerHTML = `<div class="painel">${cabecalho('Importar base', u)}
       <div class="corpo"><div class="centro">
       <div class="texto">Planilha Excel (.xlsx) ou CSV com as colunas: <b>CPF, NOME, EMPRESA, TIPO, CARTAO, PLACA</b>.<br>
-      TIPO = COLABORADOR, TERCEIRO ou VISITANTE. Visitante é importado <b>sem cartão</b>.<br>
+      TIPO = COLABORADOR, TERCEIRO, PRESTADOR, CARRETEIRO ou VISITANTE. Prestador, carreteiro e visitante são importados <b>sem cartão</b> (cartão rotativo).<br>
       O CPF já existente é atualizado e o cartão novo é vinculado. Conflitos não são gravados.</div>
       <div class="linha-bt"><label class="bt azul grande" style="display:inline-block">📂 ESCOLHER ARQUIVO<input type="file" id="arq" accept=".xlsx,.xls,.csv" hidden></label>
       <button class="bt grande" id="modelo">⬇ Baixar modelo vazio</button></div>
@@ -873,7 +873,7 @@
   }
 
   function editarPessoa(u, p, depois) {
-    const tipos = ['COLABORADOR', 'TERCEIRO', 'VISITANTE'];
+    const tipos = R.TIPOS;
     abrirModal(`<div class="mt">Editar — ${R.formatarCpf(p.cpf)}</div>
       <div class="campo"><label>TIPO</label><div class="opcoes">${tipos.map(t => `<button data-t="${t}" class="${p.tipo === t ? 'sel' : ''}">${t}</button>`).join('')}</div></div>
       <div class="campo"><label>NOME COMPLETO</label><input id="nome" value="${esc(p.nome)}"></div>
@@ -893,7 +893,7 @@
       r.querySelector('[data-n]').onclick = () => { S.leitorDestino = null; c.fechar(); };
       r.querySelector('[data-s]').onclick = async () => {
         S.leitorDestino = null;
-        const cartao = tipo === 'VISITANTE' ? '' : R.normCartao(car.value);
+        const cartao = R.TIPOS_SEM_CARTAO.includes(tipo) ? '' : R.normCartao(car.value);
         const dono = cartao && S.cartoes.get(cartao);
         if (dono && dono !== p.cpf) { som('erro'); r.querySelector('#mc').textContent = `Cartão já pertence a ${S.pessoas.get(dono).nome}. Tire o cartão de lá primeiro.`; return; }
         const placa = R.normPlaca(r.querySelector('#pl').value);

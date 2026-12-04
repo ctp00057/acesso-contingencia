@@ -16,7 +16,9 @@
     'CPF RESPONSAVEL', 'PLACA VEÍCULO', 'TIPO VEÍCULO', 'IDENTIFICADOR DO EQUIPAMENTO'];
   const CABECALHO_VEICULAR = CABECALHO_PEDESTRE.map((c, i) => (i === 6 ? 'PLACAVEÍCULO' : c));
 
-  const TIPOS = ['COLABORADOR', 'TERCEIRO', 'VISITANTE'];
+  const TIPOS = ['COLABORADOR', 'TERCEIRO', 'PRESTADOR', 'CARRETEIRO', 'VISITANTE'];
+  /* Tipos que usam cartão rotativo: acessam só por CPF, nunca ficam com cartão vinculado. */
+  const TIPOS_SEM_CARTAO = ['PRESTADOR', 'CARRETEIRO', 'VISITANTE'];
 
   function soDigitos(v) { return String(v == null ? '' : v).replace(/\D/g, ''); }
 
@@ -56,7 +58,9 @@
   function normNome(v) { return String(v == null ? '' : v).trim().replace(/\s+/g, ' ').toUpperCase(); }
 
   function normTipo(v) {
-    const t = normNome(v).normalize('NFD').replace(/[̀-ͯ]/g, '');
+    let t = normNome(v).normalize('NFD').replace(/[̀-ͯ]/g, '');
+    const sinonimos = { 'COLABORADOR INTERNO': 'COLABORADOR', 'COLABORADOR TERCEIRO': 'TERCEIRO', 'PRESTADOR DE SERVICO': 'PRESTADOR', 'MOTORISTA': 'CARRETEIRO' };
+    t = sinonimos[t] || t;
     return TIPOS.includes(t) ? t : '';
   }
 
@@ -99,8 +103,8 @@
       let tipo = normTipo(l.TIPO);
       if (!tipo) { tipo = 'TERCEIRO'; avisos.push({ linha, cpf, nome, motivo: `TIPO "${l.TIPO || ''}" não reconhecido — gravado como TERCEIRO` }); }
       let cartao = normCartao(l.CARTAO);
-      if (tipo === 'VISITANTE' && cartao) {
-        avisos.push({ linha, cpf, nome, motivo: 'VISITANTE — cartão ignorado (visitante acessa só por CPF)' });
+      if (TIPOS_SEM_CARTAO.includes(tipo) && cartao) {
+        avisos.push({ linha, cpf, nome, motivo: `${tipo} — cartão ignorado (cartão rotativo; acessa só por CPF)` });
         cartao = '';
       }
       const placaBruta = normPlaca(l.PLACA);
@@ -150,7 +154,7 @@
         placa: c.placa || (atual && atual.placa) || '',
         origem: (atual && atual.origem) || 'base',
       };
-      if (pessoa.tipo === 'VISITANTE') pessoa.cartao = '';
+      if (TIPOS_SEM_CARTAO.includes(pessoa.tipo)) pessoa.cartao = '';
       gravar.push(pessoa);
     }
     return { gravar, conflitos, avisos };
@@ -180,7 +184,7 @@
   }
 
   const api = {
-    CONFIG_PADRAO, CABECALHO_PEDESTRE, CABECALHO_VEICULAR, TIPOS,
+    CONFIG_PADRAO, CABECALHO_PEDESTRE, CABECALHO_VEICULAR, TIPOS, TIPOS_SEM_CARTAO,
     soDigitos, normCpf, cpfValido, formatarCpf, normPlaca, placaValida, normCartao, normNome, normTipo,
     avaliarAcesso, planejarImportacao, dataHora, linhasAcesso,
   };

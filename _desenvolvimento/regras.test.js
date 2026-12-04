@@ -101,3 +101,18 @@ test('linhasAcesso: modelo ACESSO pedestre e veicular', () => {
   assert.deepStrictEqual(pedestre, [['52998224725','PAULO ROBERTO','Terminal_Cotegipe','Entrada','04/12/2026 07:05','81510144587','','','4008342653511978']]);
   assert.deepStrictEqual(veicular, [['52998224725','PAULO ROBERTO','Terminal_Cotegipe','Saida','04/12/2026 17:09','81510144587','RPJ3G49','PASSEIO','3206489439232046']]);
 });
+
+test('tipos sem cartão: prestador e carreteiro importam sem cartão', () => {
+  const p = R.planejarImportacao([
+    { CPF: '529.982.247-25', NOME: 'A B', EMPRESA: '', TIPO: 'Prestador de Serviço', CARTAO: '3965929', PLACA: '' },
+    { CPF: '111.444.777-35', NOME: 'C D', EMPRESA: '', TIPO: 'CARRETEIRO', CARTAO: '10132636', PLACA: 'RPQ4H81' },
+    { CPF: '390.533.447-05', NOME: 'E F', EMPRESA: '', TIPO: 'Colaborador Interno', CARTAO: '11720163', PLACA: '' },
+  ], []);
+  const by = Object.fromEntries(p.gravar.map(x => [x.cpf, x]));
+  assert.strictEqual(by['52998224725'].tipo, 'PRESTADOR');
+  assert.strictEqual(by['52998224725'].cartao, '');
+  assert.strictEqual(by['11144477735'].tipo, 'CARRETEIRO');
+  assert.strictEqual(by['11144477735'].placa, 'RPQ4H81');
+  assert.strictEqual(by['39053344705'].tipo, 'COLABORADOR');
+  assert.strictEqual(by['39053344705'].cartao, '11720163');
+});

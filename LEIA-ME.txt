@@ -54,5 +54,6 @@ ANTES DE USAR NO PORTÃO
 PLANILHA DA BASE (Menu > Importar base)
 ------------------------------------------------
 Colunas na primeira linha: CPF | NOME | EMPRESA | TIPO | CARTAO | PLACA
-TIPO = COLABORADOR, TERCEIRO ou VISITANTE (visitante entra sem cartão).
+TIPO = COLABORADOR, TERCEIRO, PRESTADOR, CARRETEIRO ou VISITANTE.
+Prestador, carreteiro e visitante entram sem cartão (cartão rotativo) e acessam por CPF.
 O botão "Baixar modelo vazio" gera a planilha pronta.
