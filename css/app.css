@@ -1,6 +1,6 @@
 /* Acesso de Contingência — tela para tablet (paisagem ou retrato) */
 :root {
-  --azul: #1d4ed8; --verde: #15803d; --vermelho: #d62828; --amarelo: #eab308; --laranja: #ea7317;
+  --azul: #1d4ed8; --verde: #15803d; --ambar: #d97706; --fucsia: #a21caf; --vermelho: #b91c1c; --amarelo: #eab308; --laranja: #ea7317;
   --escuro: #1f2937; --cinza: #f3f4f6; --borda: #cbd2db; --texto: #111827;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -16,8 +16,11 @@ button { font: inherit; cursor: pointer; border: 0; }
 .principal { height: 100%; display: flex; flex-direction: column; transition: background-color .15s; }
 .principal.entrada { background: var(--azul); }
 .principal.saida { background: var(--verde); }
-.principal.flash-erro { animation: flashErro 1.4s ease-out; }
-@keyframes flashErro { 0%, 55% { background: var(--vermelho); } 100% { } }
+.principal.veic-ent { background: var(--ambar); }
+.principal.veic-sai { background: var(--fucsia); }
+/* bloqueio/erro: a tela pisca vermelha duas vezes */
+.principal.flash-erro { animation: flashErro 1.6s linear; }
+@keyframes flashErro { 0%, 22% { background: var(--vermelho); } 30% { } 42%, 64% { background: var(--vermelho); } 100% { } }
 .topo { display: flex; align-items: center; gap: 16px; padding: 10px 18px; color: #fff; background: rgba(0,0,0,.18); font-size: 18px; }
 .topo .dir { margin-left: auto; display: flex; align-items: center; gap: 16px; }
 .topo .relogio { font-weight: 800; font-size: 22px; font-variant-numeric: tabular-nums; }
@@ -27,6 +30,10 @@ button { font: inherit; cursor: pointer; border: 0; }
                   background: rgba(255,255,255,.16); color: rgba(255,255,255,.6); }
 .seletor button.ativo.ent { background: #fff; color: var(--azul); }
 .seletor button.ativo.sai { background: #fff; color: var(--verde); }
+.veic-ent .seletor button.ativo.ent { color: var(--ambar); }
+.veic-sai .seletor button.ativo.sai { color: var(--fucsia); }
+.faixa-modo { margin: 12px 18px 0; color: #fff; text-align: center; font-weight: 900; font-size: 22px; letter-spacing: 2px;
+              padding: 6px; border-radius: 12px; background: rgba(0,0,0,.18); }
 .faixa-veiculo { margin: 14px 18px 0; background: var(--laranja); color: #fff; text-align: center; font-weight: 900; font-size: 26px;
                  padding: 10px; border-radius: 14px; letter-spacing: 2px; }
 .dica { text-align: center; color: rgba(255,255,255,.95); font-size: clamp(22px, 3.4vw, 36px); margin-top: 22px; }
@@ -40,12 +47,13 @@ button { font: inherit; cursor: pointer; border: 0; }
 .resultado .b { font-size: clamp(16px, 2vw, 22px); color: #4b5563; margin-top: 6px; }
 .resultado .acoes { margin-left: auto; display: flex; gap: 12px; }
 .resultado.ok .ic { background: var(--verde); }
-.resultado.ok.ent .ic { background: var(--azul); }
+.resultado.ok.m-azul .ic { background: var(--azul); } .resultado.ok.m-verde .ic { background: var(--verde); }
+.resultado.ok.m-ambar .ic { background: var(--ambar); } .resultado.ok.m-fucsia .ic { background: var(--fucsia); }
 .resultado.aviso { background: #fef9c3; } .resultado.aviso .ic { background: var(--amarelo); color: #111; }
 .resultado.erro { background: #fee2e2; } .resultado.erro .ic { background: var(--vermelho); }
 .rodape { display: flex; gap: 18px; padding: 18px; }
 .rodape button { flex: 1; padding: 26px 10px; border-radius: 20px; font-size: clamp(22px, 3vw, 32px); font-weight: 900; background: #fff; color: #222; }
-.rodape button.ligado { background: var(--laranja); color: #fff; outline: 5px solid #fff; }
+.rodape button.ligado { background: #fff; color: #111; outline: 5px solid rgba(0,0,0,.35); }
 .contador { color: rgba(255,255,255,.9); }
 
 /* ---------- telas brancas (login, admin) ---------- */
@@ -67,6 +75,7 @@ button { font: inherit; cursor: pointer; border: 0; }
 .bt.azul { background: var(--azul); color: #fff; } .bt.verde { background: var(--verde); color: #fff; }
 .bt.vermelho { background: var(--vermelho); color: #fff; } .bt.laranja { background: var(--laranja); color: #fff; }
 .bt.escuro { background: var(--escuro); color: #fff; }
+.bt.ambar { background: var(--ambar); color: #fff; } .bt.fucsia { background: var(--fucsia); color: #fff; }
 .bt.grande { font-size: 30px; padding: 26px 44px; border-radius: 18px; }
 .bt.peq { font-size: 17px; padding: 10px 14px; border-radius: 10px; }
 .bt:disabled { opacity: .45; }
@@ -119,7 +128,7 @@ button { font: inherit; cursor: pointer; border: 0; }
 .fundo-modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
 .modal { background: #fff; border-radius: 24px; padding: 28px 30px; width: min(980px, 100%); max-height: 100%; overflow: auto; box-shadow: 0 20px 60px rgba(0,0,0,.4); }
 .modal .mt { font-size: 30px; font-weight: 900; margin-bottom: 14px; }
-.modal .mt.azul { color: var(--azul); } .modal .mt.verde { color: var(--verde); } .modal .mt.vermelho { color: var(--vermelho); } .modal .mt.laranja { color: var(--laranja); }
+.modal .mt.azul { color: var(--azul); } .modal .mt.verde { color: var(--verde); } .modal .mt.vermelho { color: var(--vermelho); } .modal .mt.laranja { color: var(--laranja); } .modal .mt.ambar { color: var(--ambar); } .modal .mt.fucsia { color: var(--fucsia); }
 .modal .rod { display: flex; gap: 14px; margin-top: 20px; flex-wrap: wrap; }
 .cpf-layout { display: flex; gap: 28px; flex-wrap: wrap; }
 .cpf-layout > .esq { flex: 1; min-width: 300px; }
@@ -127,3 +136,9 @@ button { font: inherit; cursor: pointer; border: 0; }
 .aviso-relogio { background: var(--vermelho); color: #fff; text-align: center; font-weight: 800; padding: 8px; font-size: 18px; }
 .toast { position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); background: var(--escuro); color: #fff; padding: 16px 26px; border-radius: 14px;
          font-size: 20px; font-weight: 700; z-index: 80; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+
+/* busca */
+.lista-busca { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; max-height: 46vh; overflow: auto; }
+.item-busca { text-align: left; background: #fff; border: 3px solid var(--borda); border-radius: 14px; padding: 14px 18px; font-size: 22px; color: #111; }
+.item-busca small { display: block; font-size: 16px; color: #4b5563; margin-top: 4px; }
+.item-busca:active { border-color: var(--azul); }

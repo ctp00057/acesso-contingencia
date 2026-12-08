@@ -1,5 +1,5 @@
 /* Guarda o app no tablet para abrir sem internet. Troque VERSAO a cada atualização. */
-const VERSAO = 'acesso-v3';
+const VERSAO = 'acesso-v4';
 const ARQUIVOS = ['./', './index.html', './css/app.css', './js/regras.js', './js/db.js', './js/app.js',
   './vendor/xlsx.full.min.js', './manifest.json', './icone.svg', './icone-512.png'];
 self.addEventListener('install', e => {

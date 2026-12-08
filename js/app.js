@@ -1,6 +1,7 @@
 /* Acesso de Contingência — telas e fluxo */
 (function () {
   'use strict';
+  const VERSAO_APP = 'v4 · 08/12/2026';
   const R = window.Regras;
   const DB = window.DB;
   const $app = document.getElementById('app');
@@ -28,6 +29,10 @@
   const nivel = p => ({ operador: 1, supervisor: 2, admin: 3 }[p] || 0);
   const pode = (u, p) => !!u && nivel(u.papel) >= nivel(p);
   const SENT_TXT = s => (s === 'Entrada' ? 'ENTRADA' : 'SAÍDA');
+  const OPOSTO = s => (s === 'Entrada' ? 'Saida' : 'Entrada');
+  /* cor do modo: pedestre entrada azul · pedestre saída verde · veículo entrada âmbar · veículo saída fúcsia */
+  const corModo = (sentido, veiculo) => (veiculo ? (sentido === 'Entrada' ? 'ambar' : 'fucsia') : (sentido === 'Entrada' ? 'azul' : 'verde'));
+  const classeTela = (sentido, veiculo) => (veiculo ? (sentido === 'Entrada' ? 'veic-ent' : 'veic-sai') : (sentido === 'Entrada' ? 'entrada' : 'saida'));
 
   function toast(msg, ms) {
     const d = document.createElement('div');
@@ -204,7 +209,7 @@
     S.tela = 'login'; S.usuario = null; fecharModal();
     const usuarios = (await DB.all('usuarios')).filter(u => u.ativo !== false).sort((a, b) => a.nome.localeCompare(b.nome));
     $app.innerHTML = `<div class="painel"><div class="cab">Acesso de Contingência <span class="sub">${esc(S.cfg.nomePortao || 'Portão principal')}</span>
-      <span class="dir sub">${S.cont ? '🟢 Contingência aberta' : '⚪ Sem contingência aberta'}</span></div>
+      <span class="dir sub">${S.cont ? '🟢 Contingência aberta' : '⚪ Sem contingência aberta'} · ${VERSAO_APP}</span></div>
       <div class="corpo"><div class="centro"><div class="titulo">Quem vai operar?</div>
       <div class="usuarios">${usuarios.map(u => `<button data-l="${esc(u.login)}">${esc(u.nome)}<small>${PAPEIS[u.papel]}</small></button>`).join('')}</div>
       </div></div></div>`;
@@ -224,7 +229,7 @@
         if (k === 'del') pin = pin.slice(0, -1);
         else if (k === 'ok') {
           if ((await hashPin(u.login, pin)) === u.pinHash) {
-            c.fechar(); S.usuario = u; await DB.log('login', '', u.login); manterTelaLigada(); return irParaOperacao();
+            c.fechar(); S.usuario = u; S.veiculo = false; await DB.log('login', '', u.login); manterTelaLigada(); return irParaOperacao();
           }
           som('erro'); toast('PIN incorreto'); pin = '';
         } else if (pin.length < 6) pin += k;
@@ -286,20 +291,22 @@
   function telaPrincipal() {
     S.tela = 'principal';
     const ent = S.sentido === 'Entrada';
-    $app.innerHTML = `<div class="principal ${ent ? 'entrada' : 'saida'}" id="pri">
+    $app.innerHTML = `<div class="principal ${classeTela(S.sentido, S.veiculo)}" id="pri">
       ${relogioSuspeito() ? '<div class="aviso-relogio">⚠ O relógio do tablet parece errado (anterior ao último registro). Avise o supervisor.</div>' : ''}
       <div class="topo"><span>Operador: <b>${esc(S.usuario.nome)}</b></span>
         <span class="contador">· Contingência nº ${S.cont.id} desde ${dataHoraCurta(S.cont.inicio)} · <b id="dentro">${S.dentro}</b> dentro</span>
         <span class="dir"><span class="relogio" id="relogio">${hora(Date.now())}</span><button class="btn-menu" id="menu">⚙</button></span></div>
       <div class="seletor"><button class="ent ${ent ? 'ativo' : ''}" id="bEnt">▶ ENTRADA</button><button class="sai ${!ent ? 'ativo' : ''}" id="bSai">▶ SAÍDA</button></div>
-      ${S.veiculo ? '<div class="faixa-veiculo">🚗 MODO VEÍCULO — volta para pedestre após o registro</div>' : ''}
+      <div class="faixa-modo">${S.veiculo ? '🚗 MODO VEÍCULO' : '🚶 MODO A PÉ'}</div>
       <div class="dica">Aproxime o cartão do leitor</div>
       <div class="area-resultado" id="res">${S.ultimoResultado}</div>
-      <div class="rodape"><button id="bVei" class="${S.veiculo ? 'ligado' : ''}">🚗 VEÍCULO</button><button id="bCpf">ACESSO POR CPF</button></div>
+      <div class="rodape"><button id="bVei" class="${S.veiculo ? 'ligado' : ''}">${S.veiculo ? '🚶 A PÉ' : '🚗 VEÍCULO'}</button>
+        <button id="bBus">🔎 BUSCAR</button><button id="bCpf">ACESSO POR CPF</button></div>
     </div>`;
     document.getElementById('bEnt').onclick = () => trocarSentido('Entrada');
     document.getElementById('bSai').onclick = () => trocarSentido('Saida');
-    document.getElementById('bVei').onclick = () => { S.veiculo = !S.veiculo; telaPrincipal(); };
+    document.getElementById('bVei').onclick = () => { S.veiculo = !S.veiculo; S.ultimoResultado = ''; telaPrincipal(); };
+    document.getElementById('bBus').onclick = () => buscar();
     document.getElementById('bCpf').onclick = () => acessoPorCpf();
     document.getElementById('menu').onclick = abrirMenu;
     ligarAcoesResultado();
@@ -310,12 +317,12 @@
   function relogioSuspeito() { return ultimoRegistroT && Date.now() < ultimoRegistroT - 60000; }
   setInterval(() => { const r = document.getElementById('relogio'); if (r) r.textContent = hora(Date.now()); }, 5000);
 
-  let acaoResultado = null;
-  function mostrarResultado(cls, ic, a, b, acoesHtml, acao) {
-    const entCls = cls === 'ok' && S.sentido === 'Entrada' ? ' ent' : '';
-    S.ultimoResultado = `<div class="resultado ${cls}${entCls}"><div class="ic">${ic}</div><div><div class="a">${a}</div><div class="b">${b}</div></div>
+  let acoesResultado = {};
+  function mostrarResultado(cls, ic, a, b, acoesHtml, acoes, sentidoReg, veiculoReg) {
+    const modo = cls === 'ok' ? ' m-' + corModo(sentidoReg || S.sentido, veiculoReg == null ? S.veiculo : veiculoReg) : '';
+    S.ultimoResultado = `<div class="resultado ${cls}${modo}"><div class="ic">${ic}</div><div><div class="a">${a}</div><div class="b">${b}</div></div>
       ${acoesHtml ? `<div class="acoes">${acoesHtml}</div>` : ''}</div>`;
-    acaoResultado = acao || null;
+    acoesResultado = acoes || {};
     const res = document.getElementById('res');
     if (res) { res.innerHTML = S.ultimoResultado; ligarAcoesResultado(); }
     const pri = document.getElementById('pri');
@@ -323,8 +330,7 @@
     const d = document.getElementById('dentro'); if (d) d.textContent = S.dentro;
   }
   function ligarAcoesResultado() {
-    const b = document.querySelector('#res [data-acao]');
-    if (b && acaoResultado) b.onclick = acaoResultado;
+    document.querySelectorAll('#res [data-acao]').forEach(b => { const f = acoesResultado[b.dataset.acao]; if (f) b.onclick = f; });
   }
 
   /* ---------------- leitor de cartão (teclado USB) ---------------- */
@@ -378,11 +384,11 @@
   }
 
   /* ---------------- registrar acesso (cartão ou CPF) ---------------- */
-  async function registrarAcesso(p, op) {
+  async function registrarAcesso(p, op, sentidoForcado) {
     if (S.ocupado) return;
     S.ocupado = true;
     try {
-      const sentido = S.sentido;
+      const sentido = sentidoForcado || S.sentido;
       const regs = await DB.porIndice('registros', 'cont_cpf', [S.cont.id, p.cpf]);
       const av = R.avaliarAcesso(regs, sentido, Date.now(), Number(S.cfg.janelaRepeticaoSeg) || 60);
       if (av.tipo === 'aviso') {
@@ -393,11 +399,49 @@
         som('erro');
         const txt = av.dentro ? `Já está DENTRO desde ${hora(av.ultimo.t)} (${dataHoraCurta(av.ultimo.t)}).` : `Já SAIU às ${hora(av.ultimo.t)} e não tem entrada depois disso.`;
         mostrarResultado('erro', '⛔', `BLOQUEADO — ${esc(p.nome)}`, `${txt} Nada foi gravado.`,
-          '<button class="bt vermelho" data-acao>LIBERAR (supervisor)</button>', () => liberarBloqueio(p, op, av, sentido));
+          '<button class="bt escuro" data-acao="justificar">JUSTIFICAR</button><button class="bt vermelho" data-acao="liberar">LIBERAR (supervisor)</button>',
+          { justificar: () => justificarBloqueio(p, op, av, sentido), liberar: () => liberarBloqueio(p, op, av, sentido) });
         return;
       }
       await gravar(p, op, sentido, av, null);
     } finally { S.ocupado = false; }
+  }
+
+  /* Operador resolve o bloqueio sozinho: cria o acesso que faltou (5 min antes) e registra o atual. */
+  function justificarBloqueio(p, op, av, sentido) {
+    const faltou = OPOSTO(sentido);                      // o acesso que não foi registrado
+    const motivoPadrao = faltou === 'Saida' ? 'Saiu sem registrar' : 'Entrou sem registrar';
+    const tPrev = R.horarioAjuste(Date.now(), av.ultimo.t);
+    abrirModal(`<div class="mt">Justificar o bloqueio</div>
+      <div class="texto"><b>${esc(p.nome)}</b> · ${av.dentro ? `consta DENTRO desde ${hora(av.ultimo.t)}` : `consta que SAIU às ${hora(av.ultimo.t)}`}</div>
+      <div class="cartao-info amarelo" style="margin:14px 0"><div class="a">O sistema vai:</div>
+        <div class="b">1) criar uma <b>${SENT_TXT(faltou)}</b> de ajuste por volta das <b>${hora(tPrev)}</b>, marcada como “acesso de ajuste criado pelo operador”;<br>
+        2) registrar a <b>${SENT_TXT(sentido)}</b> agora.</div></div>
+      <div class="texto">O que aconteceu?</div><br>
+      <div class="opcoes"><button data-m="padrao">${esc(motivoPadrao)}</button><button data-m="outro">Outro motivo</button></div>
+      <div class="campo" id="co" style="margin-top:14px;display:none"><label>DESCREVA O MOTIVO</label><input id="txt" maxlength="120" autocomplete="off"><div class="msg" id="mo"></div></div>
+      <div class="rod"><button class="bt escuro grande" data-s disabled>REGISTRAR ${SENT_TXT(sentido)}</button><button class="bt" data-n>Cancelar</button></div>`, (r, c) => {
+      let escolha = '';
+      r.querySelectorAll('[data-m]').forEach(b => { b.onclick = () => {
+        escolha = b.dataset.m; r.querySelectorAll('[data-m]').forEach(x => x.classList.toggle('sel', x === b));
+        r.querySelector('#co').style.display = escolha === 'outro' ? 'block' : 'none';
+        r.querySelector('[data-s]').disabled = false;
+        if (escolha === 'outro') setTimeout(() => r.querySelector('#txt').focus(), 50);
+      }; });
+      r.querySelector('[data-n]').onclick = () => c.fechar();
+      r.querySelector('[data-s]').onclick = async () => {
+        let justificativa = motivoPadrao;
+        if (escolha === 'outro') {
+          const t = r.querySelector('#txt').value.trim().replace(/\s+/g, ' ');
+          if (t.length < 5) { som('erro'); r.querySelector('#co').className = 'campo ruim'; r.querySelector('#mo').textContent = 'Escreva o motivo (pelo menos 5 letras).'; return; }
+          justificativa = t;
+        }
+        c.fechar();
+        S.ocupado = true;
+        try { await gravar(p, op, sentido, { ...av, tipo: 'ok', sistemaPrincipal: false }, null, { justificativa }); }
+        finally { S.ocupado = false; }
+      };
+    });
   }
 
   async function liberarBloqueio(p, op, av, sentido) {
@@ -428,37 +472,48 @@
     });
   }
 
-  async function gravar(p, op, sentido, av, liberacao) {
+  async function gravar(p, op, sentido, av, liberacao, ajuste) {
+    const veiculo = S.veiculo;
     let placa = '';
-    if (S.veiculo) {
+    if (veiculo) {
       placa = await pedirPlaca(p, sentido);
       if (placa === null) { mostrarResultado('aviso', '!', 'Registro de veículo cancelado', 'Nada foi gravado.'); return; }
     }
-    const reg = {
-      contingencia: S.cont.id, cpf: p.cpf, nome: p.nome, empresa: p.empresa || '', tipo: p.tipo || '',
-      sentido, t: Date.now(), placa, viaCartao: !!op.viaCartao, cartao: op.cartao || '',
+    const agora = Date.now();
+    const base = { contingencia: S.cont.id, cpf: p.cpf, nome: p.nome, empresa: p.empresa || '', tipo: p.tipo || '',
+      operador: S.usuario.login, cancelado: false, exportado: false };
+    let regAjuste = null;
+    if (ajuste) {
+      // acesso que faltou: sentido oposto, 5 min antes (nunca antes do registro anterior), no mesmo modo do acesso que ele fecha
+      regAjuste = { ...base, sentido: OPOSTO(sentido), t: R.horarioAjuste(agora, av.ultimo.t), placa: av.ultimo.placa || '',
+        viaCartao: false, cartao: '', semCartaoComCartao: false, sistemaPrincipal: false, liberacao: null,
+        ajuste: true, justificativa: ajuste.justificativa };
+      regAjuste.id = await DB.put('registros', regAjuste);
+    }
+    const reg = { ...base, sentido, t: agora, placa, viaCartao: !!op.viaCartao, cartao: op.cartao || '',
       semCartaoComCartao: !op.viaCartao && !!p.cartao, sistemaPrincipal: !!av.sistemaPrincipal,
-      operador: S.usuario.login, liberacao: liberacao || null, cancelado: false, exportado: false,
-    };
+      liberacao: liberacao || null, comAjuste: !!ajuste };
     reg.id = await DB.put('registros', reg);
     ultimoRegistroT = Math.max(ultimoRegistroT, reg.t);
     if (liberacao) await DB.log('bloqueio_liberado', `${p.cpf} ${sentido} · ${liberacao.motivo}`, liberacao.por);
+    if (regAjuste) await DB.log('ajuste_operador', `${p.cpf} ${regAjuste.sentido} criada ${R.dataHora(regAjuste.t)} · ${ajuste.justificativa}`, S.usuario.login);
     if (placa && placa !== p.placa) await salvarPessoa({ ...p, placa });
     await contarDentro();
-    if (S.veiculo) { S.veiculo = false; telaPrincipal(); }
     som('ok');
     const extra = [p.tipo ? p.tipo.charAt(0) + p.tipo.slice(1).toLowerCase() : '', p.empresa, placa ? `🚗 ${placa}` : '',
-      op.viaCartao ? `cartão ${op.cartao}` : 'por CPF', av.sistemaPrincipal ? 'entrou pelo sistema principal' : '', liberacao ? `liberado por ${liberacao.porNome}` : '']
+      op.viaCartao ? `cartão ${op.cartao}` : 'por CPF', av.sistemaPrincipal ? 'entrou pelo sistema principal' : '',
+      liberacao ? `liberado por ${liberacao.porNome}` : '',
+      regAjuste ? `ajuste: ${SENT_TXT(regAjuste.sentido)} criada às ${hora(regAjuste.t)} (${ajuste.justificativa})` : '']
       .filter(Boolean).map(esc).join(' · ');
-    mostrarResultado('ok', '✔', `${esc(p.nome)} — ${SENT_TXT(sentido)} ${hora(reg.t)}`, extra);
+    mostrarResultado('ok', '✔', `${esc(p.nome)} — ${SENT_TXT(sentido)} ${hora(reg.t)}`, extra, '', null, sentido, veiculo);
   }
 
   function pedirPlaca(p, sentido) {
     return new Promise(ok => {
-      abrirModal(`<div class="mt laranja">🚗 ${SENT_TXT(sentido)} DE VEÍCULO</div><div class="texto"><b>${esc(p.nome)}</b>${p.empresa ? ' · ' + esc(p.empresa) : ''}</div><br>
+      abrirModal(`<div class="mt ${corModo(sentido, true)}">🚗 ${SENT_TXT(sentido)} DE VEÍCULO</div><div class="texto"><b>${esc(p.nome)}</b>${p.empresa ? ' · ' + esc(p.empresa) : ''}</div><br>
         <div class="campo" id="cp"><label>PLACA</label><input id="pl" value="${esc(p.placa || '')}" maxlength="8" autocomplete="off" autocapitalize="characters"
           style="font-size:44px;font-weight:900;letter-spacing:6px"><div class="msg" id="pm"></div></div>
-        <div class="rod"><button class="bt azul grande" data-s>CONFIRMAR</button><button class="bt" data-n>Cancelar</button></div>`, (r, c) => {
+        <div class="rod"><button class="bt ${corModo(sentido, true)} grande" data-s>CONFIRMAR</button><button class="bt" data-n>Cancelar</button></div>`, (r, c) => {
         const inp = r.querySelector('#pl'), cp = r.querySelector('#cp'), pm = r.querySelector('#pm');
         const validar = () => {
           const v = R.normPlaca(inp.value);
@@ -476,10 +531,65 @@
     });
   }
 
+  /* ---------------- buscar (CPF ou nome) com último acesso ---------------- */
+  function buscar() {
+    let modo = 'cpf', cpf = '', nome = '';
+    abrirModal('', function desenhar(r, c) {
+      const termo = modo === 'cpf' ? cpf : nome;
+      const res = modo === 'cpf' ? (cpf.length === 11 ? R.buscarPessoas([...S.pessoas.values()], cpf) : []) : R.buscarPessoas([...S.pessoas.values()], nome);
+      const cpfInvalido = modo === 'cpf' && cpf.length === 11 && !R.cpfValido(cpf);
+      let lista = '';
+      if (cpfInvalido) lista = '<div class="cartao-info vermelho"><div class="a">✖ CPF inválido</div><div class="b">Confira os números com o documento.</div></div>';
+      else if (res.length) lista = res.map(p => `<button class="item-busca" data-cpf="${p.cpf}"><b>${esc(p.nome)}</b><small>${esc(p.tipo || '')}${p.empresa ? ' · ' + esc(p.empresa) : ''} · CPF ***.${p.cpf.slice(3, 6)}.${p.cpf.slice(6, 9)}-**</small></button>`).join('');
+      else if (modo === 'cpf' && cpf.length === 11) lista = `<div class="cartao-info amarelo"><div class="a">CPF válido — não está na base</div><div class="b">Faça o cadastro rápido.</div></div>
+          <div class="rod"><button class="bt escuro grande" data-cad>CADASTRAR</button></div>`;
+      else if (modo === 'nome' && R.normNome(nome).replace(/\s/g, '').length >= 3) lista = '<div class="texto">Ninguém encontrado com esse nome.</div>';
+      else lista = `<div class="texto">${modo === 'cpf' ? 'Digite os 11 números do CPF.' : 'Digite pelo menos 3 letras do nome.'}</div>`;
+      r.innerHTML = `<div class="mt">🔎 Buscar pessoa</div>
+        <div class="opcoes" style="margin-bottom:14px"><button data-modo="cpf" class="${modo === 'cpf' ? 'sel' : ''}">Por CPF</button><button data-modo="nome" class="${modo === 'nome' ? 'sel' : ''}">Por nome</button></div>
+        <div class="cpf-layout"><div class="esq">
+          ${modo === 'cpf' ? `<div class="visor ${cpf.length === 11 ? (cpfInvalido ? 'ruim' : 'bom') : ''}">${R.formatarCpf(cpf) || '<span style="color:#9ca3af">digite o CPF</span>'}</div>`
+            : `<input id="bn" class="busca" placeholder="Nome da pessoa" value="${esc(nome)}" autocomplete="off" autocapitalize="characters">`}
+          <div class="lista-busca">${lista}</div>
+        </div>${modo === 'cpf' ? tecladoHtml('OK') : ''}</div>
+        <div class="rod"><button class="bt" data-n>Voltar</button></div>`;
+      r.querySelector('[data-n]').onclick = () => c.fechar();
+      r.querySelectorAll('[data-modo]').forEach(b => { b.onclick = () => { modo = b.dataset.modo; desenhar(r, c); if (modo === 'nome') setTimeout(() => { const i = r.querySelector('#bn'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 50); }; });
+      if (modo === 'cpf') ligarTeclado(r, k => { if (k === 'del') cpf = cpf.slice(0, -1); else if (k !== 'ok' && cpf.length < 11) cpf += k; desenhar(r, c); });
+      const bn = r.querySelector('#bn');
+      if (bn) bn.oninput = () => { nome = bn.value; const pos = bn.selectionStart; desenhar(r, c); const n = r.querySelector('#bn'); n.focus(); n.setSelectionRange(pos, pos); };
+      r.querySelectorAll('[data-cpf]').forEach(b => { b.onclick = () => detalheBusca(S.pessoas.get(b.dataset.cpf)); });
+      const bk = r.querySelector('[data-cad]'); if (bk) bk.onclick = () => cadastroRapido(cpf);
+      if (cpfInvalido) som('erro');
+    });
+  }
+
+  async function detalheBusca(p) {
+    const regsCont = (await DB.porIndice('registros', 'cont_cpf', [S.cont.id, p.cpf])).filter(x => !x.cancelado).sort((a, b) => a.t - b.t);
+    const ultCont = regsCont[regsCont.length - 1] || null;
+    let ultAnt = null;
+    if (!ultCont) {
+      const todos = (await DB.porIndice('registros', 'cpf', p.cpf)).filter(x => !x.cancelado && x.contingencia !== S.cont.id).sort((a, b) => a.t - b.t);
+      ultAnt = todos[todos.length - 1] || null;
+    }
+    const prox = R.proximoSentido(regsCont);
+    const descr = x => `${SENT_TXT(x.sentido)} ${dataHoraCurta(x.t)}${x.placa ? ' · 🚗 ' + esc(x.placa) : ' · a pé'}`;
+    const botao = s => `<button class="bt ${corModo(s, S.veiculo)} grande" data-reg="${s}">REGISTRAR ${SENT_TXT(s)}${S.veiculo ? ' 🚗' : ''}</button>`;
+    abrirModal(`<div class="mt">${esc(p.nome)}</div>
+      <div class="texto">${esc(p.tipo || '')}${p.empresa ? ' · ' + esc(p.empresa) : ''} · CPF ${R.formatarCpf(p.cpf)}${p.cartao ? ' · cartão ' + esc(p.cartao) : ''}</div>
+      <div class="cartao-info ${ultCont ? (ultCont.sentido === 'Entrada' ? '' : 'verde') : 'amarelo'}" style="margin:16px 0">
+        <div class="a">${ultCont ? 'Último acesso nesta contingência: ' + descr(ultCont) : 'Nenhum acesso nesta contingência'}</div>
+        <div class="b">${ultCont ? (ultCont.sentido === 'Entrada' ? 'Consta DENTRO.' : 'Consta FORA.') : (ultAnt ? 'Último acesso em contingência anterior (só informação): ' + descr(ultAnt) : 'Pode ter entrado pelo sistema principal. Escolha o sentido.')}</div></div>
+      <div class="rod">${prox ? botao(prox) : botao('Entrada') + botao('Saida')}<button class="bt" data-n>Voltar</button></div>`, (r, c) => {
+      r.querySelector('[data-n]').onclick = () => buscar();
+      r.querySelectorAll('[data-reg]').forEach(b => { b.onclick = () => { c.fechar(); registrarAcesso(p, { viaCartao: false }, b.dataset.reg); }; });
+    });
+  }
+
   /* ---------------- acesso por CPF ---------------- */
   function acessoPorCpf() {
     let cpf = '';
-    const cor = S.sentido === 'Entrada' ? 'azul' : 'verde';
+    const cor = corModo(S.sentido, S.veiculo);
     abrirModal('', function desenhar(r, c) {
       const completo = cpf.length === 11;
       const valido = completo && R.cpfValido(cpf);
@@ -574,7 +684,7 @@
     $app.innerHTML = `<div class="painel"><div class="cab">Menu <span class="sub">${esc(u.nome)} · ${PAPEIS[u.papel]}</span>
       <span class="dir"><button class="bt peq" id="voltar">◀ Voltar para o acesso</button><button class="bt peq" id="sair">Trocar operador</button></span></div>
       <div class="corpo"><div class="grade">${itens.map(([k, t, d, cls]) => `<button class="bloco ${cls || ''}" data-k="${k}">${t}<small>${esc(d)}</small></button>`).join('')}</div>
-      <p class="texto" style="margin-top:24px;font-size:15px">Pessoas na base: ${S.pessoas.size} · com cartão: ${S.cartoes.size}</p></div></div>`;
+      <p class="texto" style="margin-top:24px;font-size:15px">Pessoas na base: ${S.pessoas.size} · com cartão: ${S.cartoes.size} · versão do sistema: ${VERSAO_APP}</p></div></div>`;
     document.getElementById('voltar').onclick = () => irParaOperacao();
     document.getElementById('sair').onclick = telaLogin;
     $app.querySelectorAll('[data-k]').forEach(b => {
@@ -605,10 +715,11 @@
     const { validos, dentro } = await situacaoCont(S.cont.id);
     const novos = [...S.pessoas.values()].filter(p => p.criadoNaContingencia === S.cont.id).length;
     const lib = validos.filter(r => r.liberacao).length;
+    const aju = validos.filter(r => r.ajuste).length;
     const vei = validos.filter(r => r.placa).length;
     $app.innerHTML = `<div class="painel">${cabecalho(`Encerrar contingência nº ${S.cont.id}`, u)}
       <div class="corpo"><div class="centro">
-      <div class="cartao-info"><div class="a">${validos.length} acessos registrados</div><div class="b">${validos.length - vei} pedestre · ${vei} veículo · ${novos} cadastros novos · ${lib} bloqueios liberados</div></div>
+      <div class="cartao-info"><div class="a">${validos.length} acessos registrados</div><div class="b">${validos.length - vei} pedestre · ${vei} veículo · ${novos} cadastros novos · ${lib} bloqueios liberados · ${aju} ajustes do operador</div></div>
       <div class="cartao-info amarelo"><div class="a">${dentro.length} pessoas ainda constam DENTRO</div><div class="b">Vão sair pelo sistema principal. A lista vai na planilha de conferência da exportação.</div></div>
       <div class="texto">Depois de encerrar, o tablet para de registrar acessos.</div>
       <div class="linha-bt"><button class="bt vermelho grande" id="enc">🛑 ENCERRAR CONTINGÊNCIA</button></div>
@@ -658,7 +769,7 @@
         ${f.map(r => `<tr class="${r.cancelado ? 'cancelado' : ''}"><td>${dataHoraCurta(r.t)}</td>
           <td><span class="tag ${r.sentido === 'Entrada' ? 'ent' : 'sai'}">${SENT_TXT(r.sentido)}</span> ${r.placa ? `<span class="tag vei">🚗 ${esc(r.placa)}</span>` : ''}</td>
           <td>${esc(r.nome)}</td><td>${R.formatarCpf(r.cpf)}</td><td>${r.viaCartao ? 'cartão' : 'CPF'}</td>
-          <td>${[r.sistemaPrincipal ? '<span class="tag ama">entrou pelo sist. principal</span>' : '', r.liberacao ? `<span class="tag verm">liberado: ${esc(r.liberacao.motivo)}</span>` : '',
+          <td>${[r.sistemaPrincipal ? '<span class="tag ama">entrou pelo sist. principal</span>' : '', r.liberacao ? `<span class="tag verm">liberado: ${esc(r.liberacao.motivo)}</span>` : '', r.ajuste ? `<span class="tag ama">ajuste do operador: ${esc(r.justificativa)}</span>` : '',
             r.semCartaoComCartao ? '<span class="tag cinza">tem cartão</span>' : '', r.sentidoOriginal ? `<span class="tag ama">corrigido de ${SENT_TXT(r.sentidoOriginal)}</span>` : '', r.exportado ? '<span class="tag cinza">exportado</span>' : '',
             r.cancelado ? `<span class="tag verm">cancelado: ${esc(r.cancelMotivo || '')}</span>` : ''].join(' ')}</td>
           ${adm ? `<td>${r.cancelado ? '' : `<button class="bt peq" data-c="${r.id}">Cancelar</button>`}</td>` : ''}</tr>`).join('') || '<tr><td colspan="7">Nenhum registro.</td></tr>'}
@@ -746,7 +857,7 @@
       const carimbo = `${p2(d0.getDate())}${p2(d0.getMonth() + 1)}${String(d0.getFullYear()).slice(2)}_${p2(d0.getHours())}${p2(d0.getMinutes())}`;
       const base = `contingencia_${String(id).padStart(2, '0')}_${carimbo}`;
       const arquivos = [];
-      const larg = [16, 40, 18, 10, 18, 16, 14, 13, 28];
+      const larg = [16, 40, 18, 10, 18, 16, 14, 13, 28, 60];
       if (pedestre.length) arquivos.push([`ACESSO_pedestre_${base}.xlsx`, planilha([['ACESSO', [R.CABECALHO_PEDESTRE, ...pedestre], larg]])]);
       if (veicular.length) arquivos.push([`ACESSO_veicular_${base}.xlsx`, planilha([['ACESSO', [R.CABECALHO_VEICULAR, ...veicular], larg]])]);
       arquivos.push([`Conferencia_${base}.xlsx`, await planilhaConferencia(id, cont, regs)]);
@@ -782,6 +893,8 @@
         ...validos.filter(r => r.sistemaPrincipal).map(r => [r.cpf, r.nome, dh(r.t), 'entrou pelo sistema principal'])], [14, 40, 18, 30]],
       ['Bloqueios liberados', [['CPF', 'NOME', 'SENTIDO', 'DATA/HORA', 'MOTIVO', 'LIBERADO POR'],
         ...validos.filter(r => r.liberacao).map(r => [r.cpf, r.nome, r.sentido, dh(r.t), r.liberacao.motivo, r.liberacao.porNome])], [14, 40, 10, 18, 36, 20]],
+      ['Bloqueios justificados', [['CPF', 'NOME', 'ACESSO CRIADO', 'DATA/HORA CRIADA', 'JUSTIFICATIVA', 'OPERADOR'],
+        ...validos.filter(r => r.ajuste).map(r => [r.cpf, r.nome, r.sentido, dh(r.t), r.justificativa, r.operador])], [14, 40, 14, 18, 40, 14]],
       ['Acesso por CPF c cartao', [['CPF', 'NOME', 'SENTIDO', 'DATA/HORA'],
         ...validos.filter(r => r.semCartaoComCartao).map(r => [r.cpf, r.nome, r.sentido, dh(r.t)])], [14, 40, 10, 18]],
       ['Cancelados', [['CPF', 'NOME', 'SENTIDO', 'DATA/HORA', 'MOTIVO', 'CANCELADO POR', 'JÁ EXPORTADO'],
@@ -1010,8 +1123,17 @@
   }
 
   /* ---------------- PWA ---------------- */
-  if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    let recarregou = false;
+    const tinhaControle = !!navigator.serviceWorker.controller; // primeira instalação não precisa recarregar
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      // versão nova instalada: recarrega só se ninguém estiver no meio de um registro
+      if (recarregou || !tinhaControle) return;
+      recarregou = true;
+      if (!modalAtual && S.tela !== 'principal') location.reload();
+      else toast('Versão nova do sistema baixada. Ela vale na próxima vez que o app for aberto.', 5000);
+    });
+    navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
   }
 
   window.__app = { S, processarCartao }; // usado só nos testes automáticos

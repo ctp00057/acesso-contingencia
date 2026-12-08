@@ -13,7 +13,7 @@
   };
 
   const CABECALHO_PEDESTRE = ['NUMERO DOCUMENTO', 'NOME DO AUTORIZADO', 'AREA', 'SENTIDO', 'DATA/HORA ACESSO',
-    'CPF RESPONSAVEL', 'PLACA VEÍCULO', 'TIPO VEÍCULO', 'IDENTIFICADOR DO EQUIPAMENTO'];
+    'CPF RESPONSAVEL', 'PLACA VEÍCULO', 'TIPO VEÍCULO', 'IDENTIFICADOR DO EQUIPAMENTO', 'OBSERVAÇÃO'];
   const CABECALHO_VEICULAR = CABECALHO_PEDESTRE.map((c, i) => (i === 6 ? 'PLACAVEÍCULO' : c));
 
   const TIPOS = ['COLABORADOR', 'TERCEIRO', 'PRESTADOR', 'CARRETEIRO', 'VISITANTE'];
@@ -166,6 +166,35 @@
     return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
   }
 
+  /* Horário do acesso criado por justificativa: 5 min antes do atual, mas nunca antes de 1 min depois do anterior. */
+  function horarioAjuste(tAtual, tAnterior) {
+    const cinco = tAtual - 5 * 60000;
+    if (tAnterior == null) return cinco;
+    return Math.max(cinco, tAnterior + 60000);
+  }
+
+  /* Próximo sentido lógico pela sequência da contingência: oposto ao último; sem registro = null (pode ser qualquer um). */
+  function proximoSentido(registrosPessoa) {
+    const v = (registrosPessoa || []).filter(r => !r.cancelado).sort((a, b) => a.t - b.t);
+    if (!v.length) return null;
+    return v[v.length - 1].sentido === 'Entrada' ? 'Saida' : 'Entrada';
+  }
+
+  const semAcentoMaius = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+
+  /* Busca por CPF (11 dígitos, exato) ou por nome (mínimo 3 letras, palavras em qualquer ordem). Até 10 resultados. */
+  function buscarPessoas(pessoas, termo) {
+    const t = String(termo == null ? '' : termo).trim();
+    const dig = soDigitos(t);
+    if (dig.length >= 11 && /^[\d.\-\s]+$/.test(t)) return (pessoas || []).filter(p => p.cpf === normCpf(dig)).slice(0, 10);
+    const palavras = semAcentoMaius(t).split(/\s+/).filter(Boolean);
+    if (palavras.join('').length < 3) return [];
+    return (pessoas || []).filter(p => { const n = semAcentoMaius(p.nome); return palavras.every(w => n.includes(w)); })
+      .sort((a, b) => a.nome.localeCompare(b.nome)).slice(0, 10);
+  }
+
+  const OBS_AJUSTE = 'Acesso de ajuste criado pelo operador';
+
   /* Monta as linhas do modelo ACESSO. Registro com placa vai para o arquivo veicular. */
   function linhasAcesso(registros, pessoasPorCpf, cfg) {
     const c = { ...CONFIG_PADRAO, ...(cfg || {}) };
@@ -173,11 +202,12 @@
     [...registros].filter(r => !r.cancelado).sort((a, b) => a.t - b.t).forEach(r => {
       const p = pessoasPorCpf[r.cpf] || {};
       const nome = normNome(p.nome || r.nome || '');
+      const obs = r.ajuste ? `${OBS_AJUSTE} — ${r.justificativa || ''}`.trim() : '';
       if (r.placa) {
         veicular.push([r.cpf, nome, c.area, r.sentido, dataHora(r.t), c.cpfResponsavel, r.placa, c.tipoVeiculo,
-          r.sentido === 'Entrada' ? c.identVeiculoEntrada : c.identVeiculoSaida]);
+          r.sentido === 'Entrada' ? c.identVeiculoEntrada : c.identVeiculoSaida, obs]);
       } else {
-        pedestre.push([r.cpf, nome, c.area, r.sentido, dataHora(r.t), c.cpfResponsavel, '', '', c.identPedestre]);
+        pedestre.push([r.cpf, nome, c.area, r.sentido, dataHora(r.t), c.cpfResponsavel, '', '', c.identPedestre, obs]);
       }
     });
     return { pedestre, veicular };
@@ -186,7 +216,7 @@
   const api = {
     CONFIG_PADRAO, CABECALHO_PEDESTRE, CABECALHO_VEICULAR, TIPOS, TIPOS_SEM_CARTAO,
     soDigitos, normCpf, cpfValido, formatarCpf, normPlaca, placaValida, normCartao, normNome, normTipo,
-    avaliarAcesso, planejarImportacao, dataHora, linhasAcesso,
+    avaliarAcesso, planejarImportacao, dataHora, linhasAcesso, horarioAjuste, proximoSentido, buscarPessoas, OBS_AJUSTE,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.Regras = api;

@@ -2,20 +2,27 @@
 (function () {
   'use strict';
   const NOME = 'acesso_contingencia';
-  const VERSAO = 1;
+  const VERSAO = 2;
   let conexao = null;
 
   function abrir() {
     if (conexao) return Promise.resolve(conexao);
     return new Promise((ok, erro) => {
       const req = indexedDB.open(NOME, VERSAO);
-      req.onupgradeneeded = () => {
+      req.onupgradeneeded = ev => {
         const db = req.result;
+        if (ev.oldVersion >= 1) {
+          // v1 → v2: índice por CPF nos registros (busca do último acesso). Os dados existentes ficam.
+          const r = req.transaction.objectStore('registros');
+          if (!r.indexNames.contains('cpf')) r.createIndex('cpf', 'cpf', { unique: false });
+          return;
+        }
         const p = db.createObjectStore('pessoas', { keyPath: 'cpf' });
         p.createIndex('cartao', 'cartao', { unique: false });
         const r = db.createObjectStore('registros', { keyPath: 'id', autoIncrement: true });
         r.createIndex('contingencia', 'contingencia', { unique: false });
         r.createIndex('cont_cpf', ['contingencia', 'cpf'], { unique: false });
+        r.createIndex('cpf', 'cpf', { unique: false });
         db.createObjectStore('contingencias', { keyPath: 'id', autoIncrement: true });
         db.createObjectStore('usuarios', { keyPath: 'login' });
         db.createObjectStore('config', { keyPath: 'chave' });
